@@ -15,6 +15,9 @@ class MigrationTests(unittest.TestCase):
     def test_schema_two_preserves_bindings_connections_and_backup_once(self):
         old = copy.deepcopy(DEFAULT)
         old["schema"] = 2
+        old.pop("left_address")
+        for key in ("left", "up", "right", "down", "minus",*(k for k in old["buttons"] if k.startswith("di2_"))):
+            del old["buttons"][key]
         for mapping in old["buttons"].values():
             del mapping["double"]
         for name in ("enabled","windows","routines"):

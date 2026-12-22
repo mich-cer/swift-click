@@ -51,33 +51,43 @@ COLORS = {
     "b": "#f64098",
     "plus": "#253246",
     "minus": "#253246",
+    "left": "#253246", "up": "#253246", "right": "#253246", "down": "#253246",
 }
 from swift_click.core.settings import DI2_BUTTON_KEYS, DI2_CHANNEL_KEYS, DI2_KEYS  # noqa: E402
 from swift_click.ui.di2_diagram import DI2_BADGES, DI2_INK, Di2Image  # noqa: E402
 
 COLORS.update({key: DI2_INK for key in DI2_KEYS})
 CONTROLLER_PHOTOS = {"click_v2_right": ("click-right.png", "Right-hand Zwift Click V2 controller"),
-                     "click_v1": ("click-v1.png", "Zwift Click V1 controller")}
+                     "click_v2_left": ("click-left.png", "Left-hand Zwift Click V2 controller"),
+                     "click_v1": ("click-v1.png", "Zwift Click V1 controller"),
+                     "click_v2_pair": ("click-pair.png", "Left and right Zwift Click V2 controllers")}
 # Around the picture: (row, first column, last column) of each card in the 6-column grid under the
 # header row, and the column weights that leave the picture a narrow middle.
 AROUND_PLACES = {
     "click_v2_right": {"y": (1, 1, 4), "z": (2, 0, 1), "a": (2, 4, 5), "b": (3, 0, 2), "plus": (3, 3, 5)},
     "click_v1": {"plus": (1, 1, 4), "minus": (3, 1, 4)},
+    # The pair stacks two around-the-picture layouts: the right pod's rows (1-3)
+    # exactly as on its own, then the left pod's below it (rows 4-6), its D-pad
+    # arranged like the right pod's diamond (up top, left/right at the sides).
+    "click_v2_pair": {"y": (1, 1, 4), "z": (2, 0, 1), "a": (2, 4, 5), "b": (3, 0, 2), "plus": (3, 3, 5),
+                      "up": (4, 1, 4), "left": (5, 0, 1), "right": (5, 4, 5), "down": (6, 0, 2), "minus": (6, 3, 5)},
     "di2": {"di2_left_hood": (1, 0, 1), "di2_left_outer": (2, 0, 1), "di2_left_inner": (3, 0, 1),
             "di2_right_hood": (1, 4, 5), "di2_right_outer": (2, 4, 5), "di2_right_inner": (3, 4, 5),
             "di2_ch1": (1, 0, 1), "di2_ch2": (2, 0, 1), "di2_ch3": (1, 4, 5), "di2_ch4": (2, 4, 5)}}
-AROUND_STRETCH = {"click_v2_right": (4, 3, 3, 3, 3, 4), "click_v1": (4, 3, 3, 3, 3, 4), "di2": (5, 5, 6, 6, 5, 5)}
+AROUND_STRETCH = {"click_v2_right": (4, 3, 3, 3, 3, 4), "click_v1": (4, 3, 3, 3, 3, 4), "di2": (5, 5, 6, 6, 5, 5),
+                  "click_v2_pair": (4, 3, 3, 3, 3, 4)}
 # Every card has the same width, within these bounds, and leans towards the picture.
 CARD_WIDTH = (200, 340)
 # The narrowest the Di2 levers are drawn beside their cards.
 DI2_PICTURE_MIN = 180
-MODEL_TITLES = {"click_v2_right": "Zwift Click V2 · Right", "click_v1": "Zwift Click V1"}
+MODEL_TITLES = {"click_v2_right": "Zwift Click V2 · Right", "click_v1": "Zwift Click V1",
+                "click_v2_pair": "Zwift Click V2 · Pair"}
 
 
 def key_name(key):
     if key in DI2_BADGES:
         return tr(DI2_BADGES[key])
-    return {"plus": "+", "minus": "−"}.get(key, key.upper())
+    return {"plus": "+", "minus": "−", "left": "←", "up": "↑", "right": "→", "down": "↓"}.get(key, key.upper())
 from swift_click.ui.theme import color, stylesheet
 
 STYLE = stylesheet("light")
@@ -450,13 +460,20 @@ class ControllerEditor(QWidget):
         self.photo.setMaximumSize(190, 190)
         self.photo.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         grid.addWidget(self.photo, 1, 2, 1, 2, Qt.AlignmentFlag.AlignCenter)
+        # The pair editor stacks a second pod (the left one) under the first.
+        self.photo_left = ControllerImage("click-left.png", "Left-hand Zwift Click V2 controller")
+        self.photo_left.setMinimumSize(100, 100)
+        self.photo_left.setMaximumSize(190, 190)
+        self.photo_left.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        self.photo_left.hide()
+        grid.addWidget(self.photo_left, 4, 2, 1, 2, Qt.AlignmentFlag.AlignCenter)
         self.di2_image = Di2Image()
         self.di2_image.setMinimumSize(DI2_PICTURE_MIN, 151)
         self.di2_image.setMaximumSize(400, 323)
         self.di2_image.hide()
         grid.addWidget(self.di2_image, 1, 2, 3, 2, Qt.AlignmentFlag.AlignCenter)
         self.grid = grid
-        for key in ("y", "z", "a", "b", "minus", "plus") + DI2_KEYS:
+        for key in ("y", "z", "a", "b", "minus", "plus", "left", "up", "right", "down") + DI2_KEYS:
             self.binding_card(key, bindings)
         config = window.controller.config
         # Gesture checks appear only while managing presses, to keep the diagram compact.
@@ -967,7 +984,7 @@ class ControllerEditor(QWidget):
             # The Buttons page has no hover tooltips: the full name goes to assistive tools.
             badge.setAccessibleName(tr(key_label(key)))
             frame.setAccessibleName(tr(key_label(key)))
-        ink = "white" if key in ("plus", "minus") or key in DI2_KEYS else "#101822"
+        ink = "white" if key in ("plus", "minus", "left", "up", "right", "down") or key in DI2_KEYS else "#101822"
         badge.setStyleSheet(f"background:{COLORS[key]};color:{ink};border-radius:8px;font-weight:700")
         # The badge sits on the left of the card, beside the actions it starts.
         # A Di2 card has a first row for its switch's name; a Click card starts with its actions.
@@ -1022,7 +1039,12 @@ class ControllerEditor(QWidget):
         self.arrange(force=True)
         self.di2_image.set_view(di2_input)
         if device != "di2":
-            self.photo.set_source(*CONTROLLER_PHOTOS.get(model, CONTROLLER_PHOTOS["click_v2_right"]))
+            if model == "click_v2_pair":
+                # Stacked pods: right pod on top, left pod below it.
+                self.photo.set_source(*CONTROLLER_PHOTOS["click_v2_right"])
+                self.photo_left.set_source(*CONTROLLER_PHOTOS["click_v2_left"])
+            else:
+                self.photo.set_source(*CONTROLLER_PHOTOS.get(model, CONTROLLER_PHOTOS["click_v2_right"]))
 
     def fit_current_page(self, index):
         """The stack is as tall and as wide as the page shown, not as the largest one:
@@ -1099,7 +1121,8 @@ class ControllerEditor(QWidget):
             return
         self.mode = "around"
         grid, di2 = self.grid, self.device == "di2"
-        for frame in list(self.cards.values()) + [self.photo, self.di2_image]:
+        pair = not di2 and self.model == "click_v2_pair"
+        for frame in list(self.cards.values()) + [self.photo, self.photo_left, self.di2_image]:
             grid.removeWidget(frame)
         for row in range(14):
             grid.setRowStretch(row, 0)
@@ -1119,6 +1142,11 @@ class ControllerEditor(QWidget):
             picture.setMinimumSize(100, 100)
             picture.setMaximumSize(300, 300)
             grid.addWidget(picture, 2, 2, 1, 2, align)
+            if pair:
+                # The left pod's section below: its photo sits in its middle row.
+                self.photo_left.setMinimumSize(100, 100)
+                self.photo_left.setMaximumSize(300, 300)
+                grid.addWidget(self.photo_left, 5, 2, 1, 2, align)
         for key, frame in self.cards.items():
             # Only the cards shown: a hidden one would still bend the grid's row spacing.
             if key in AROUND_PLACES[kind] and key in self.keys:
@@ -1129,20 +1157,22 @@ class ControllerEditor(QWidget):
                 # Re-add before showing: a parentless card would open as its own window.
                 grid.addWidget(frame, row, first, 1, last - first + 1, side | Qt.AlignmentFlag.AlignVCenter)
         # The Click photo takes the free height; Di2 cards spread along the levers' height.
-        for row in (range(1, rows + 1) if di2 else (2,)):
+        stretch_rows = range(1, rows + 1) if di2 else (2, 5) if pair else (2,)
+        for row in stretch_rows:
             grid.setRowStretch(row, 1)
         # Show after placing: re-adding a visible widget to the grid hides it.
         for key, frame in self.cards.items():
             frame.setVisible(key in self.keys)
         picture.setVisible(True)
+        self.photo_left.setVisible(pair)
         (self.photo if di2 else self.di2_image).setVisible(False)
         self.size_cards()
 
     def device_keys(self):
         """Keys of the controller shown, for Reset."""
-        from swift_click.core.settings import CLICK_KEYS
+        from swift_click.core.settings import CLICK_KEYS, PAIR_KEYS
         if getattr(self, "device", "click") != "di2":
-            return CLICK_KEYS
+            return PAIR_KEYS if getattr(self, "model", None) == "click_v2_pair" else CLICK_KEYS
         # Only the keys of the view shown: resetting the lever switches keeps the D-Fly channels.
         return DI2_CHANNEL_KEYS if self.di2_input == "dfly" else DI2_BUTTON_KEYS
 
@@ -1351,14 +1381,19 @@ def build_controller_page(w):
     w.maintenance.setChecked(w.controller.maintenance_allowed)
     w.maintenance.clicked.connect(w.choose_maintenance)
     content.addWidget(w.maintenance)
+    from swift_click.ui.unlock_view import open_unlock_dialog
+    w.unlock_button = push("Unlock left pod in Zwift", lambda: open_unlock_dialog(w))
+    content.addWidget(w.unlock_button, 0, Qt.AlignmentFlag.AlignLeft)
+    w.unlock_status = label("", "muted")
+    content.addWidget(w.unlock_status)
 
-    # Click V2 left pods need Zwift's daily server-signed unlock, so only the
-    # right pod and the Click V1 are offered.
+    # The Click V2 pair connects through its left pod, which needs Zwift's daily unlock.
     w.click_settings = CardTray(w.click_settings_button)
     w.model_choice = ChoiceGroup(translate=True)
     w.model_choice.setAccessibleName("Controller")
     for text, value in (("Auto-detect", "auto"), ("Zwift Click V1", "click_v1"),
-                        ("Zwift Click V2 · right side", "click_v2_right")):
+                        ("Zwift Click V2 · right side", "click_v2_right"),
+                        ("Zwift Click V2 · both sides", "click_v2_pair")):
         w.model_choice.addItem(text, value)
     w.model_choice.setCurrentIndex(max(0, w.model_choice.findData(w.controller.config.get("preferred_model", "auto"))))
     w.model_choice.currentIndexChanged.connect(lambda _: w.choose_preferred_model(w.model_choice.currentData()))
@@ -1704,6 +1739,7 @@ def refresh_ui(w):
     refresh_capture(w)
     config = w.controller.config
     model = config.get("model", "click_v2_right")
+    unlock_open = getattr(w, "unlock_dialog", None) is not None and w.unlock_dialog.isVisible()
     w.editor.apply_model(model)
     w.model_title.setText(MODEL_TITLES.get(model, MODEL_TITLES["click_v2_right"]))
     # Keep-awake was qualified on the right Click V2 only.
@@ -1730,7 +1766,7 @@ def refresh_ui(w):
     w.open_game_button.setText("Opening…" if w.opening_game else "Open {app}".format(app=riding_app.name()))
     w.service_choice.setEnabled(not w.stopping and not w.recovering_link)
     running = bool(w.service_task and not w.service_task.done())
-    action_button(w.start_button, "Disconnect" if running else "Connect", not running, not w.stopping)
+    action_button(w.start_button, "Disconnect" if running else "Connect", not running, not w.stopping and not unlock_open)
     w.recover_button.setVisible(bool(w.link_failures) or (w.link_requested and not running and not w.recovering_link))
     w.recover_button.setEnabled(not w.recovering_link and not w.stopping and not w.closing)
     w.network.setEnabled(not running)
@@ -1747,13 +1783,36 @@ def refresh_ui(w):
     )
     w.ble_status.setText(ble)
     w.ble_status.setToolTip(status["state"])
-    battery = f"Battery {status['battery']}%" if status["battery"] is not None else ""
+    pods = status.get("pods") or {}
+    if len(pods) > 1:
+        battery = "   ·   ".join(filter(None, (
+            tr("Left battery {percent}%").format(percent=pods["left"]["battery"])
+            if pods.get("left", {}).get("battery") is not None else "",
+            tr("Right battery {percent}%").format(percent=pods["right"]["battery"])
+            if pods.get("right", {}).get("battery") is not None else "")))
+    else:
+        battery = f"Battery {status['battery']}%" if status["battery"] is not None else ""
     w.ble_details.setText(
         "   ·   ".join(filter(None, (w.controller.oad_status, battery)))
         if status["connected"]
         else ""
     )
     w.ble_details.setVisible(bool(w.ble_details.text()))
+    if hasattr(w, "unlock_button"):
+        pair = model == "click_v2_pair" or config.get("preferred_model") == "click_v2_pair"
+        w.unlock_button.setVisible(pair)
+        w.unlock_button.setEnabled(not unlock_open)
+        info = w.controller.unlock_info() if pair else None
+        if info is not None:
+            if info["valid"]:
+                from swift_click.ui.unlock_view import unlock_time
+                w.unlock_status.setText(tr("Left pod: Zwift unlock recorded {at} · usually lasts about 24 hours").format(
+                    at=unlock_time(info["at"])))
+            else:
+                w.unlock_status.setText(tr("Left pod: Zwift unlock likely expired — unlock again"))
+        else:
+            w.unlock_status.setText("")
+        w.unlock_status.setVisible(pair and info is not None)
     busy = status["running"] or status["connected"]
     stopping = w.controller.shutdown_lock.locked()
     from swift_click.ui.devices_view import controllers_busy, refresh_devices
@@ -1761,11 +1820,11 @@ def refresh_ui(w):
     # Changes apply on the live link too; only the exit at Disconnect must not race.
     w.maintenance.setEnabled(not stopping)
     action_button(w.connect_button, "Searching…" if w.connecting_ble else "Disconnect" if busy else "Connect",
-                  not busy and not w.connecting_ble, not (w.connecting_ble or stopping))
+                  not busy and not w.connecting_ble and not unlock_open, not (w.connecting_ble or stopping or unlock_open))
     idle = not (busy or w.connecting_ble or stopping or w.controller.oad_pending)
     w.model_choice.setEnabled(idle)
     w.click_settings_hint.setVisible(busy or w.connecting_ble)
-    w.forget_button.setEnabled(idle and bool(w.controller.config["address"]))
+    w.forget_button.setEnabled(idle and bool(w.controller.config["address"] or w.controller.config.get("left_address")))
     set_live(w.click_card, status["connected"])
     w.click_photo.show_model(model, status["connected"])
     click_row = w.rail.rows["click"]

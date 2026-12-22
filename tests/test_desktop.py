@@ -924,7 +924,7 @@ class DesktopTests(unittest.TestCase):
         controller.save(config)
         window.load_bindings()
         expected = copy.deepcopy(controller.config["buttons"])
-        for model in ("click_v1", "click_v2_right", "click_v1", "auto"):
+        for model in ("click_v1", "click_v2_right", "click_v2_pair", "click_v1", "auto"):
             window.model_choice.choose(window.model_choice.findData(model))
             self.qt.processEvents()
             # Saving from the editor while a model hides some cards keeps them all.
@@ -933,6 +933,42 @@ class DesktopTests(unittest.TestCase):
         reloaded = Controller(Shifter())
         self.assertEqual(reloaded.config["buttons"], expected)
         self.assertEqual(reloaded.config["preferred_model"], "auto")
+
+    def test_pair_model_shows_both_pods_buttons(self):
+        from swift_click.core.settings import PAIR_KEYS
+        from swift_click.ui.desktop import CONTROLLER_PHOTOS, PAGE_BUTTONS, show_page
+        window, controller = self.window, self.window.controller
+        show_page(window, PAGE_BUTTONS)
+        window.model_choice.choose(window.model_choice.findData("click_v2_pair"))
+        self.qt.processEvents()
+        self.assertEqual(controller.config["preferred_model"], "click_v2_pair")
+        self.assertEqual(controller.config["model"], "click_v2_pair")
+        self.assertEqual(set(window.editor.keys), set(PAIR_KEYS))
+        for key in PAIR_KEYS:
+            self.assertTrue(window.editor.cards[key].isVisibleTo(window.editor), key)
+        self.assertFalse(window.editor.photo.image.isNull())
+        self.assertTrue(window.editor.photo_left.isVisibleTo(window.editor))
+        self.assertFalse(window.editor.photo_left.image.isNull())
+        # Stacked like the single-pod views: right pod above, left pod below.
+        self.assertLessEqual(window.editor.cards["b"].geometry().bottom(),
+                             window.editor.cards["up"].geometry().top())
+        self.assertEqual(CONTROLLER_PHOTOS["click_v2_pair"][0], "click-pair.png")
+        self.assertTrue(window.save_bindings())
+
+    def test_pair_connect_saves_both_pod_addresses(self):
+        controller = self.window.controller
+        async def scan():
+            return [{"address": "R", "left_address": "L", "name": "Zwift Click", "model": "click_v2_pair"}]
+        started = []
+        controller.start = lambda: started.append(True)
+        with patch.object(controller, "scan", scan):
+            asyncio.run(self.window.connect_ble())
+        self.assertEqual(controller.config["address"], "R")
+        self.assertEqual(controller.config["left_address"], "L")
+        self.assertEqual(controller.config["model"], "click_v2_pair")
+        self.assertEqual(started, [True])
+        self.assertEqual(set(controller._links), {"right", "left"})
+        self.assertEqual(controller._links["left"].address, "L")
 
     def test_left_pod_only_explains_unlock(self):
         controller = self.window.controller

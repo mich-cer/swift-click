@@ -71,10 +71,23 @@ MYWHOOSH_STEPS = (
 
 CONTROLLER_STEPS = (
     Step("Wake the controller",
-         "Enable Bluetooth on your PC and press a button on the <b>right Zwift Click V2</b> "
-         "or on a <b>Zwift Click V1</b>. The left Click V2 is not supported. Close Zwift and any "
-         "other app that may already be connected to it.",
-         "click-right.png", "Pressing a button wakes the right Click V2. The left controller is not supported."),
+         "Enable Bluetooth on your PC and press a button on the <b>right Zwift Click V2</b>, "
+         "on a <b>Zwift Click V1</b>, or on the <b>left pod of a Click V2 pair</b>. Close Zwift and any "
+         "other app that may already be connected to it. The left pod also needs Zwift's daily unlock: "
+         "open Zwift once, connect the Click, press a button, then close Zwift before connecting here.",
+         "click-right.png", "Pressing a button wakes the controller. A left pod needs a daily unlock in Zwift."),
+    Step("Unlock the left pod in Zwift (pair only)",
+         "Swift Click disconnects the Click while you do this, so Zwift can connect to it. "
+         "<ol><li>Open the <b>Zwift</b> app (desktop or mobile — not Zwift Companion).</li>"
+         "<li>Log in — a paid subscription is not required.</li>"
+         "<li>Go to the device connection screen.</li>"
+         "<li>Connect your trainer, then connect your Zwift Click V2.</li>"
+         "<li>Keep the Click V2 connected for ~10–30 seconds — confirm by clicking a button on the device.</li>"
+         "<li>Close Zwift completely.</li>"
+         "<li>Reconnect in Swift Click and connect the Click V2 normally.</li></ol>"
+         "The <b>Unlock left pod in Zwift</b> button on the Controller card walks you through this "
+         "and records the time; the unlock typically lasts about a day.",
+         "click-right.png", "A left pod needs Zwift's daily unlock before Swift Click can use it."),
     Step("Connect and check button input",
          "Click <b>Connect</b> on the card and wait for <b>Connected</b>. Press a button: "
          "the Button input indicator confirms reception even if no action is assigned yet.",

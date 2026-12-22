@@ -28,7 +28,7 @@ from swift_click.ui.desktop import (
 )
 from swift_click.ui.rail import COMPACT_BELOW, COMPACT_WIDTH, RAIL_WIDTH
 
-TOP_LEVEL_KEYS = {"schema", "address", "model", "preferred_model", "idle_recovery_s", "devices", "di2", "buttons",
+TOP_LEVEL_KEYS = {"schema", "address", "left_address", "model", "preferred_model", "idle_recovery_s", "devices", "di2", "buttons",
                   "enabled", "positions", "windows", "window_roles", "routines", "timings", "navigation", "capture",
                   "profiles", "profile"}
 
@@ -588,7 +588,7 @@ class RailTests(unittest.TestCase):
     # Settings keep their keys: only where they are edited moves
 
     def test_no_settings_key_changed(self):
-        self.assertEqual(CURRENT_SCHEMA, 8)
+        self.assertEqual(CURRENT_SCHEMA, 9)
         self.assertEqual(set(DEFAULT), TOP_LEVEL_KEYS)
         self.assertEqual(set(DEFAULT["navigation"]), {"press_ms", "route_via", "intensity_clicks"})
         self.assertEqual(set(DEFAULT["timings"]), {"double_ms", "long_ms", "hold_ms", "volume_repeat_ms",

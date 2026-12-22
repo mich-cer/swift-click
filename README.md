@@ -212,7 +212,7 @@ swift_click/                    the application · run it with  python -m swift_
 ├── __main__.py                 entry point (also of the installed app)
 ├── app.py                      main window, startup and shutdown, the shared Qt/asyncio loop
 ├── core/                       shared logic, no interface
-│   ├── settings.py             configuration (schema 8): defaults, validation, migrations, actions
+│   ├── settings.py             configuration (schema 9): defaults, validation, migrations, actions
 │   ├── profiles.py             saved button configurations, each tied to one riding app
 │   ├── riding_app.py           the riding app in use (MyWhoosh, Incyclist or TPV), its window and its own actions
 │   ├── destinations.py         saved applications and websites, matched by identity or address

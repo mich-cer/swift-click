@@ -2,6 +2,8 @@
 
 - `app.ico` is the Swift Click application icon.
 - `click-right.png` is a controller illustration created for Swift Click from a supplied reference.
+- `click-left.png` is that illustration mirrored, standing in for the left pod.
+- `click-pair.png` shows that illustration beside its mirror as a stand-in pair picture.
 - `click-v1.png` is a Zwift Click V1 product photo supplied for Swift Click, cut out from its background.
 - `mywhoosh.png` is the MyWhoosh application icon and identifies the chosen riding app.
 - `tpv.png` is the TrainingPeaks Virtual application icon, read from its installed program, for the same use.

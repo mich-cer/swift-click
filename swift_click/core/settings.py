@@ -6,6 +6,10 @@ import tempfile
 import uuid
 
 RIGHT_KEYS = ("a", "b", "y", "z", "plus")
+# Zwift Click V2 left pod (manufacturer byte 0x0B): D-pad plus its − button,
+# which reuses the Click V1 minus key (the two are never in use together).
+LEFT_KEYS = ("left", "up", "right", "down", "minus")
+PAIR_KEYS = RIGHT_KEYS + LEFT_KEYS
 # Zwift Click V1 (manufacturer byte 0x09): a single pod with + and − only.
 CLICK_V1_KEYS = ("plus", "minus")
 CLICK_KEYS = RIGHT_KEYS + ("minus",)
@@ -17,8 +21,8 @@ OBSOLETE_DI2_KEYS = ("di2_left_sat", "di2_right_sat")
 DI2_BUTTON_KEYS = tuple(f"di2_{side}_{switch}" for side in DI2_SIDES for switch in DI2_SWITCHES)
 DI2_CHANNEL_KEYS = tuple(f"di2_ch{channel}" for channel in range(1, 5))
 DI2_KEYS = DI2_BUTTON_KEYS + DI2_CHANNEL_KEYS
-CONTROLLER_KEYS = CLICK_KEYS + DI2_KEYS
-MODELS = {"click_v2_right": RIGHT_KEYS, "click_v1": CLICK_V1_KEYS}
+CONTROLLER_KEYS = PAIR_KEYS + DI2_KEYS
+MODELS = {"click_v2_right": RIGHT_KEYS, "click_v1": CLICK_V1_KEYS, "click_v2_pair": PAIR_KEYS}
 # Which controllers Swift Click listens to, chosen at any time on the Controller page.
 DEVICES = ("click", "di2", "both")
 DI2_INPUTS = ("buttons", "dfly")
@@ -56,7 +60,7 @@ OBC_ACTIONS = {"obc_brake": (0x1A,"Brake"), "obc_pause": (0x33,"Pause"), "obc_re
 ACTIONS.update(OBC_ACTIONS)
 ASSIGNABLE = tuple(ACTIONS)
 REPEATABLE = ("volume_down","volume_up","seek_back","seek_forward","whoosh_left","whoosh_right","obc_brake","none")
-CURRENT_SCHEMA = 8
+CURRENT_SCHEMA = 9
 # Screenshots and recordings: an empty folder means the default Videos/Swift Click folder.
 CAPTURE_SOURCES = ("mywhoosh", "screen")
 # folder_confirmed: the person has been asked where captures go (first Capture action).
@@ -66,7 +70,7 @@ TIMING_LIMITS = {"double_ms":(100,600,25),"long_ms":(200,2000,50),"hold_ms":(500
 STEP_ACTIONS = {"open":"Open", "activate":"Activate", "minimize":"Minimize", "close":"Close window",
                 "switch":"Switch between windows", "click":"Click position", "seek_back":"Seek backward",
                 "seek_forward":"Seek forward", "wait":"Wait"}
-DEFAULT = {"schema":CURRENT_SCHEMA,"address":"","model":"click_v2_right","preferred_model":"auto","idle_recovery_s":45,
+DEFAULT = {"schema":CURRENT_SCHEMA,"address":"","left_address":"","model":"click_v2_right","preferred_model":"auto","idle_recovery_s":45,
            "devices":"click","di2":copy.deepcopy(DI2_DEFAULTS),
            "buttons":{key:{kind:"none" for kind in GESTURES} for key in CONTROLLER_KEYS},
            "enabled":{key:{kind:kind == "short" for kind in GESTURES} for key in CONTROLLER_KEYS},
@@ -212,7 +216,7 @@ def _validate(config):
     if timings['hold_ms'] < timings['long_ms']+100:
         raise ValueError("Continuous hold must start at least 100 ms after Long")
     schema = result.get("schema",1)
-    if type(schema) is not int or schema not in (1,2,3,4,5,6,7,8):
+    if type(schema) is not int or schema not in (1,2,3,4,5,6,7,8,9):
         raise ValueError("Unsupported configuration version")
     navigation = result.setdefault("navigation", {"press_ms":500})
     if not isinstance(navigation,dict):
@@ -276,6 +280,14 @@ def _validate(config):
                     result[section].setdefault(key,copy.deepcopy(DEFAULT[section][key]))
         result.setdefault("devices","click")
         result.setdefault("di2",copy.deepcopy(DI2_DEFAULTS))
+    if schema < 9:
+        # A Click V2 pair adds the left pod's D-pad; its minus reuses the existing minus key.
+        result.setdefault("left_address","")
+        for section in ("buttons","enabled"):
+            if isinstance(result.get(section),dict):
+                for key in LEFT_KEYS:
+                    if key != "minus":
+                        result[section].setdefault(key,copy.deepcopy(DEFAULT[section][key]))
     for section in ("buttons","enabled"):
         if isinstance(result.get(section),dict):
             for key in OBSOLETE_DI2_KEYS:
@@ -295,6 +307,8 @@ def _validate(config):
         raise ValueError("Unknown controller model")
     if result.setdefault("preferred_model","auto") not in PREFERRED_MODELS:
         raise ValueError("Unknown preferred controller model")
+    if not isinstance(result.setdefault("left_address",""),str):
+        raise ValueError("Invalid left controller address")
     result["schema"] = CURRENT_SCHEMA
     result.setdefault("window_roles",{})
     for obsolete in ("media_preset","target_gear","action_durations","long_ms"):

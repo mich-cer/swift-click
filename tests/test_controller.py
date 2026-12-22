@@ -1,8 +1,9 @@
 import asyncio
 import copy
 import unittest
+from collections import deque
 
-from swift_click.ble.controller import DEFAULT, PressRouter, decode_buttons, validate
+from swift_click.ble.controller import DEFAULT, PressRouter, decode_buttons, pod_notice, validate
 from swift_click.obc.server import Shifter
 
 
@@ -35,10 +36,39 @@ class DecoderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate(config)
 
+    def test_pair_controller_varint_masks(self):
+        # The pair model decodes both pods: D-pad and left minus on the left,
+        # Y/Z/A/B/+ on the right, all from the one active-low mask.
+        for bit, key in [(0, "left"), (1, "up"), (2, "right"), (3, "down"), (4, "a"), (5, "b"),
+                         (6, "y"), (7, "z"), (8, "minus"), (12, "plus")]:
+            value = 0xffffffff ^ (1 << bit)
+            packet = bytearray([0x23, 0x08])
+            while value > 127:
+                packet.append((value & 127) | 128)
+                value >>= 7
+            packet.append(value)
+            self.assertEqual(decode_buttons(packet, "click_v2_pair"), {key})
+            self.assertEqual(decode_buttons(packet, "click_v2_left"), {key})
+
+    def test_real_left_pod_packets_decode_on_pair_only(self):
+        # Real left Click V2 packets (up, right, down, left, minus, none).
+        for payload, expected in [("23 08 fd ff ff ff 0f", {"up"}), ("23 08 fb ff ff ff 0f", {"right"}),
+                                  ("23 08 f7 ff ff ff 0f", {"down"}), ("23 08 fe ff ff ff 0f", {"left"}),
+                                  ("23 08 ff fd ff ff 0f", {"minus"}), ("23 08 ff ff ff ff 0f", set())]:
+            self.assertEqual(decode_buttons(bytes.fromhex(payload), "click_v2_pair"), expected)
+
+    def test_pod_notices(self):
+        self.assertIn("unlock challenge", pod_notice(b"\xff\x03" + bytes(80)))
+        self.assertIn("stopped reporting", pod_notice(bytes.fromhex("ff 05 00 ea 05")))
+        self.assertIsNone(pod_notice(bytes.fromhex("23 08 ff ff ff ff 0f")))
+        self.assertIsNone(pod_notice(b""))
+
     def test_all_actions_start_empty(self):
-        # Five Click V2 buttons plus the Click V1 minus, then the Di2 switches and D-Fly channels.
+        # Five right Click V2 buttons, four left D-pad buttons and the shared minus,
+        # then the Di2 switches and D-Fly channels.
         from swift_click.core.settings import DI2_KEYS
-        self.assertEqual(set(DEFAULT["buttons"]),{"a","b","y","z","plus","minus",*DI2_KEYS})
+        self.assertEqual(set(DEFAULT["buttons"]),
+                         {"a","b","y","z","plus","left","up","right","down","minus",*DI2_KEYS})
         self.assertEqual(len(DI2_KEYS),10)
         self.assertTrue(all(value == "none" for mapping in DEFAULT["buttons"].values() for value in mapping.values()))
 
@@ -79,7 +109,7 @@ class ClickV1Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate(dict(copy.deepcopy(DEFAULT), model="click_v2_left"))
 
-    def test_scan_lists_click_v1_and_right_v2_only(self):
+    def test_scan_lists_supported_controllers_and_the_pair_together(self):
         import types
         from unittest import mock
 
@@ -99,6 +129,10 @@ class ClickV1Tests(unittest.TestCase):
             for preferred, expected in (("click_v1", {"V1"}), ("click_v2_right", {"R"})):
                 ctrl.config["preferred_model"] = preferred
                 self.assertEqual({r["address"] for r in asyncio.run(ctrl.scan())}, expected)
+            # The pair is one scan result carrying both pods' addresses.
+            ctrl.config["preferred_model"] = "click_v2_pair"
+            self.assertEqual(asyncio.run(ctrl.scan()),
+                             [{"address": "R", "left_address": "L", "name": "Zwift Click", "model": "click_v2_pair"}])
 
     def test_preferred_model_defaults_and_validation(self):
         old = copy.deepcopy(DEFAULT)
@@ -106,6 +140,135 @@ class ClickV1Tests(unittest.TestCase):
         self.assertEqual(validate(old)["preferred_model"], "auto")
         with self.assertRaises(ValueError):
             validate(dict(copy.deepcopy(DEFAULT), preferred_model="click_v2_left"))
+
+    def test_schema_8_gains_left_dpad_and_left_address(self):
+        old = copy.deepcopy(DEFAULT)
+        old["schema"] = 8
+        old.pop("left_address")
+        for key in ("left", "up", "right", "down"):
+            del old["buttons"][key], old["enabled"][key]
+        old["buttons"]["y"]["short"] = "shift_up"
+        old["buttons"]["minus"]["short"] = "shift_down"
+        config = validate(old)
+        self.assertEqual(config["schema"], 9)
+        self.assertEqual(config["left_address"], "")
+        self.assertEqual(config["buttons"]["y"]["short"], "shift_up")
+        self.assertEqual(config["buttons"]["minus"]["short"], "shift_down")
+        for key in ("left", "up", "right", "down"):
+            self.assertEqual(config["buttons"][key], DEFAULT["buttons"][key])
+            self.assertEqual(config["enabled"][key], DEFAULT["enabled"][key])
+
+    def test_pair_model_and_preference_are_valid(self):
+        from swift_click.core.settings import PAIR_KEYS, model_keys
+        config = validate(dict(copy.deepcopy(DEFAULT), model="click_v2_pair",
+                               preferred_model="click_v2_pair", left_address="AA:BB"))
+        self.assertEqual(model_keys(config), PAIR_KEYS)
+        self.assertEqual(set(PAIR_KEYS), {"a", "b", "y", "z", "plus", "left", "up", "right", "down", "minus"})
+        with self.assertRaises(ValueError):
+            validate(dict(copy.deepcopy(DEFAULT), left_address=42))
+
+
+class PairSessionTests(unittest.IsolatedAsyncioTestCase):
+    @staticmethod
+    def packet(*keys):
+        from swift_click.ble.controller import BUTTONS
+        value = 0xffffffff
+        for key in keys:
+            value ^= BUTTONS[key][0]
+        data = bytearray([0x23, 0x08])
+        while value > 127:
+            data.append((value & 127) | 128)
+            value >>= 7
+        data.append(value)
+        return bytes(data)
+
+    def pair_controller(self):
+        from swift_click.ble.controller import CLICK_V2_LEFT, CLICK_V2_RIGHT, PodLink
+        from swift_click.ble import controller as module
+        ctrl = module.Controller.__new__(module.Controller)
+        ctrl.config = copy.deepcopy(DEFAULT)
+        ctrl.config.update(model="click_v2_pair", address="R", left_address="L")
+        ctrl.model = "click_v2_pair"
+        ctrl.events = deque(maxlen=30)
+        ctrl._pod_notices = set()
+        ctrl.last_input = None
+        ctrl.state = ""
+        ctrl.task = None
+        ctrl._links = {"right": PodLink("right", "R", CLICK_V2_RIGHT, "click_v2_right"),
+                       "left": PodLink("left", "L", CLICK_V2_LEFT, "click_v2_pair")}
+        return ctrl
+
+    async def test_pressed_sets_from_both_pods_merge_without_double_firing(self):
+        ctrl = self.pair_controller()
+        ctrl.config["buttons"]["a"]["short"] = "shift_down"
+        ctrl.config["buttons"]["up"]["short"] = "shift_up"
+        events = []
+        async def emit(key, kind, binding, stop):
+            if not stop.is_set():
+                events.append((key, kind, binding))
+            return True
+        ctrl.router = PressRouter(emit, ctrl.config)
+        tasks = [asyncio.create_task(ctrl.receive(link)) for link in ctrl._links.values()]
+        try:
+            ctrl._links["right"].queue.put_nowait(self.packet("a"))
+            # The same right press relayed on the left stream, plus the left pod's own Up.
+            ctrl._links["left"].queue.put_nowait(self.packet("a", "up"))
+            await asyncio.sleep(.05)
+            ctrl._links["right"].queue.put_nowait(self.packet())
+            ctrl._links["left"].queue.put_nowait(self.packet())
+            async with asyncio.timeout(2):
+                while len(events) < 2:
+                    await asyncio.sleep(.01)
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        self.assertEqual(sorted(events), [("a", "short", "shift_down"), ("up", "short", "shift_up")])
+
+    def test_pair_links_report_per_pod_status(self):
+        ctrl = self.pair_controller()
+        async def emit(*_args):
+            return True
+        ctrl.router = PressRouter(emit, ctrl.config)
+        ctrl._links["right"].battery = 80
+        ctrl._links["left"].battery = 60
+        ctrl._links["left"].connected = True
+        status = ctrl.status()
+        self.assertTrue(status["connected"])  # either pod up counts as connected
+        self.assertEqual(status["battery"], 80)  # primary (right) link, as before
+        self.assertEqual(status["pods"]["left"]["battery"], 60)
+        self.assertTrue(status["pods"]["left"]["connected"])
+        self.assertFalse(status["pods"]["right"]["connected"])
+
+
+class PodNoticeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_notices_reported_once_until_buttons_flow_again(self):
+        from swift_click.ble import controller as module
+        ctrl = module.Controller.__new__(module.Controller)
+        ctrl.model = "click_v2_pair"
+        ctrl.events = deque(maxlen=30)
+        ctrl._pod_notices = set()
+        ctrl.queue = asyncio.Queue()
+        ctrl.last_input = None
+        ctrl.last_pressed = ()
+        ctrl.state = ""
+        async def emit(*_args):
+            return True
+        ctrl.router = PressRouter(emit, copy.deepcopy(DEFAULT))
+        for packet in (b"\xff\x03" + bytes(80), b"\xff\x03" + bytes(80), bytes.fromhex("ff 05 00 ea 05"),
+                       bytes.fromhex("23 08 ff ff ff ff 0f"), b"\xff\x03" + bytes(80)):
+            ctrl.queue.put_nowait(packet)
+        task = asyncio.create_task(ctrl.receive())
+        try:
+            async with asyncio.timeout(2):
+                while sum("unlock challenge" in event for event in ctrl.events) < 2:
+                    await asyncio.sleep(.01)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        messages = list(ctrl.events)
+        self.assertEqual(sum("unlock challenge" in event for event in messages), 2)
+        self.assertEqual(sum("stopped reporting" in event for event in messages), 1)
 
 
 class PressTests(unittest.IsolatedAsyncioTestCase):

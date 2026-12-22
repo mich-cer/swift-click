@@ -247,9 +247,15 @@ class MainWindow(QMainWindow):
     def choose_preferred_model(self, preferred):
         config = dict(self.controller.config, preferred_model=preferred)
         if preferred != "auto":
-            if config["address"] and config["model"] != preferred:
-                # The saved controller is the other model: search again.
-                config["address"] = ""
+            if config["model"] != preferred:
+                # The saved controller is another model: search again. A pair
+                # keeps its right pod's address when narrowing to the right pod.
+                if preferred == "click_v2_pair":
+                    config["address"] = config["left_address"] = ""
+                elif config["model"] == "click_v2_pair":
+                    config["left_address"] = ""
+                else:
+                    config["address"] = ""
             config["model"] = preferred
         try:
             self.controller.save(config)
@@ -500,7 +506,7 @@ class MainWindow(QMainWindow):
             # connecting must not silently write the defaults over them.
             if self.controller.config_error is None and not self.save_bindings():
                 return
-            if not self.controller.config["address"]:
+            if not self.controller.config["address"] and not self.controller.config.get("left_address"):
                 results = await self.controller.scan()
                 if not results:
                     from swift_click.ble.controller import LEFT_POD_MESSAGE
@@ -513,7 +519,8 @@ class MainWindow(QMainWindow):
                     raise ValueError(
                         "Multiple controllers found. Turn off the other controllers and try again."
                     )
-                config = dict(self.controller.config, address=results[0]["address"], model=results[0]["model"])
+                config = dict(self.controller.config, address=results[0]["address"],
+                              left_address=results[0].get("left_address", ""), model=results[0]["model"])
                 self.controller.save(config)
             self.controller.start()
             self.refresh()

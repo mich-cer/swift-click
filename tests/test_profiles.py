@@ -4,7 +4,7 @@ import unittest
 import uuid
 
 from swift_click.core import profiles
-from swift_click.core.settings import DEFAULT, validate
+from swift_click.core.settings import CURRENT_SCHEMA, DEFAULT, validate
 
 
 def fresh():
@@ -145,7 +145,7 @@ class ProfileTests(unittest.TestCase):
         old = copy.deepcopy(config)
         old["schema"] = 7
         loaded = validate(old)
-        self.assertEqual(loaded["schema"], 8)
+        self.assertEqual(loaded["schema"], CURRENT_SCHEMA)
         by_name = {p["name"]: p for p in loaded["profiles"].values()}
         self.assertEqual(set(by_name), {"MyWhoosh", "TPV", "Incyclist", "Free ride"})
         for name in ("MyWhoosh", "TPV", "Incyclist"):
