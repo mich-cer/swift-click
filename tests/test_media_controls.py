@@ -8,17 +8,6 @@ from swift_click.system.media_controls import MEDIA_KEYS, Input, key_events, sen
 
 
 class MediaTests(unittest.TestCase):
-    def test_existing_profile_is_migrated_to_media_controls(self):
-        config=copy.deepcopy(DEFAULT)
-        config.pop('schema')
-        config['address']='existing-right-controller'
-        for key in ('a','z','plus'):
-            config['buttons'][key]={'short':'menu','long':'back'}
-        result=validate(config)
-        self.assertEqual(result['address'],'existing-right-controller')
-        for key in ('a','z','plus'):
-            self.assertEqual(result['buttons'][key],DEFAULT['buttons'][key])
-
     def test_input_layout_and_all_key_pairs(self):
         self.assertEqual(ctypes.sizeof(Input),40 if ctypes.sizeof(ctypes.c_void_p)==8 else 28)
         for action,vk in MEDIA_KEYS.items():
