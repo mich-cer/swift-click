@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Coffee cup with a heart">
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M23 20c-4-4 4-8 0-13M35 20c-4-4 4-8 0-13" stroke="#9aa3ad" stroke-width="2.6"/>
-    <path d="M46 30c9 0 9 13 0 13" stroke="#5b3a24" stroke-width="3"/>
-    <path d="M12 26h34v14c0 9-7 15-17 15S12 49 12 40z" fill="#fff7ec" stroke="#5b3a24" stroke-width="3"/>
-  </g>
-  <rect x="13.5" y="27.5" width="31" height="4" fill="#8b5a3c"/>
-  <path d="M29 47c-7-5-7-11-3-11 2 0 3 2 3 2s1-2 3-2c4 0 4 6-3 11z" fill="#ff5e5b"/>
-</svg>
