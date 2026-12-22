@@ -781,7 +781,7 @@ class DesktopTests(unittest.TestCase):
     def test_rail_rows_and_physical_editor_fit(self):
         # MyWhoosh, Zwift Click and Shimano Di2; four gestures for 6 Click keys and 10 Di2 keys.
         self.assertEqual(set(self.window.rail.rows), {"app", "click", "di2"})
-        self.assertEqual(len(self.window.bindings), 64)
+        self.assertEqual(len(self.window.bindings), 80)
         self.assertFalse(self.window.rail.rows["di2"].isVisibleTo(self.window))
         self.assertFalse(self.window.editor.cards["minus"].isVisibleTo(self.window.editor))
         self.window.resize(1500, 800)
